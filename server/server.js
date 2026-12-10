@@ -1284,6 +1284,62 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { ok: true, changed });
     }
 
+    // AI 封面图（补缺）：用当前服务商的画图接口生成，成功才替换封面
+    if (seg[3] === 'cover' && seg[4] === 'generate' && seg.length === 5 && method === 'POST') {
+      const n = getNovel(id);
+      if (!n) return sendJson(res, 404, { error: '作品不存在' });
+      const body = await readBody(req);
+      const cfg = loadConfig();
+      let provider;
+      try {
+        provider = resolveProvider(cfg, body.providerId);
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+      const model = String(body.model || cfg.coverImageModel || 'gpt-image-1').trim() || 'gpt-image-1';
+      const prompt = String(body.prompt || '').slice(0, 2000);
+      if (!prompt) return sendJson(res, 400, { error: '缺少封面描述' });
+      let data;
+      try {
+        const r = await fetch(`${normalizeBaseUrl(provider.baseUrl)}/images/generations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.apiKey}` },
+          body: JSON.stringify({ model, prompt, n: 1, size: '1024x1536' }),
+          signal: AbortSignal.timeout(180000),
+        });
+        data = await r.json().catch(() => null);
+        if (!r.ok) {
+          const msg = data?.error?.message || `画图接口返回 ${r.status}（服务商可能不支持画图模型「${model}」）`;
+          return sendJson(res, 400, { error: msg });
+        }
+      } catch (err) {
+        return sendJson(res, 400, { error: `画图请求失败：${networkErrorText(err)}` });
+      }
+      const item = data?.data?.[0];
+      let buf = null;
+      let mime = 'image/png';
+      try {
+        if (item?.b64_json) {
+          buf = Buffer.from(item.b64_json, 'base64');
+        } else if (item?.url) {
+          const ir = await fetch(item.url, { signal: AbortSignal.timeout(120000) });
+          if (!ir.ok) throw new Error(`下载生成图失败（${ir.status}）`);
+          mime = ir.headers.get('content-type') || mime;
+          buf = Buffer.from(await ir.arrayBuffer());
+        }
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message || '取回生成图失败' });
+      }
+      if (!buf || !buf.length) return sendJson(res, 400, { error: '画图接口没有返回图片' });
+      try {
+        n.cover = saveCoverImage(id, buf, mime);
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message || '保存封面失败' });
+      }
+      saveNovel(n);
+      return sendJson(res, 200, { ok: true, cover: n.cover });
+    }
+
     // 封面：上传 / 查看 / 移除
     if (seg[3] === 'cover' && seg.length === 4) {
       const n = getNovel(id);

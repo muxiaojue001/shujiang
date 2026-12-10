@@ -404,6 +404,31 @@ function openHelpModal() {
 }
 $('#helpBtn').addEventListener('click', openHelpModal);
 
+/* 全局速记（补缺）：任何页面随手记一句，进当前作品的灵感库（手机上尤其顺手） */
+$('#quickNoteBtn')?.addEventListener('click', () => {
+  if (!S.novel) return toast('先打开一部作品，速记会存进它的灵感库', 'err');
+  showModal(`<h3>速记灵感</h3>
+    <p class="modal-sub">存进《${esc(S.novel.title)}》的灵感库，设定库里随时能翻出来用。</p>
+    <textarea class="textarea" id="qnText" rows="3" placeholder="一句画面、对话、脑洞……" aria-label="速记内容"></textarea>
+    <div class="modal-foot">
+      <button class="btn btn-text" id="qnCancel">取消</button>
+      <button class="btn btn-primary" id="qnSave">记下</button>
+    </div>`, (box) => {
+    const ta = box.querySelector('#qnText');
+    ta.focus();
+    box.querySelector('#qnCancel').onclick = closeModal;
+    box.querySelector('#qnSave').onclick = () => {
+      const text = ta.value.trim();
+      if (!text) return toast('先写点什么', 'err');
+      if (!Array.isArray(S.novel.inspirations)) S.novel.inspirations = [];
+      S.novel.inspirations.push({ id: uid('ins'), text, ts: Date.now() });
+      saveNovelPart({ inspirations: S.novel.inspirations });
+      closeModal();
+      toast('已记进灵感库', 'ok');
+    };
+  });
+});
+
 /* ============================================================
  * 1. 接口封装
  * ============================================================ */
@@ -11250,6 +11275,43 @@ function ccCustomWords() {
   if (items.length) ccAdd(items);
 }
 
+/* 人物出场矩阵（补缺）：人物×章节提及次数热力图，本机统计，看谁消失太久 */
+$('#ccMatrixBtn')?.addEventListener('click', () => {
+  if (!S.novel) return toast('先打开作品', 'err');
+  const chars = (S.novel.bible?.characters || []).filter((c) => c && c.name);
+  const chapters = (S.novel.chapters || []).filter(Boolean);
+  if (!chars.length) return toast('设定库里还没有人物卡，先加几个主要人物', 'err');
+  if (!chapters.length) return toast('还没有章节', 'err');
+  const rows = chars.map((c) => {
+    const names = [c.name, ...(c.aliases || [])].filter(Boolean);
+    const counts = chapters.map((ch) => {
+      const text = String(ch.content || '');
+      return names.reduce((s, nm) => s + (text.split(nm).length - 1), 0);
+    });
+    let longestGap = 0;
+    let gap = 0;
+    for (const n of counts) { gap = n ? 0 : gap + 1; longestGap = Math.max(longestGap, gap); }
+    return { name: c.name, counts, total: counts.reduce((a, b) => a + b, 0), longestGap };
+  }).sort((a, b) => b.total - a.total).slice(0, 12);
+  const max = Math.max(1, ...rows.flatMap((r) => r.counts));
+  const head = chapters.map((ch) => `<th title="第 ${ch.no} 章 ${esc(ch.title || '')}">${ch.no}</th>`).join('');
+  const body = rows.map((r) => `
+    <tr>
+      <td style="white-space:nowrap">${esc(r.name)} <span class="dim small">共 ${r.total} 次${r.longestGap >= 10 ? ` · 最长消失 ${r.longestGap} 章` : ''}</span></td>
+      ${r.counts.map((n, i) => `<td title="${esc(r.name)} · 第 ${chapters[i].no} 章：${n} 次" style="text-align:center;min-width:22px;background:rgba(0,113,227,${n ? (0.15 + 0.75 * (n / max)).toFixed(2) : 0});color:${n / max > 0.55 ? '#fff' : 'inherit'}">${n || ''}</td>`).join('')}
+    </tr>`).join('');
+  showModal(`<h3>人物出场矩阵</h3>
+    <p class="modal-sub">按人物名与别名在各章正文的提及次数统计（前 12 位）。颜色越深出场越密，整行空白太久就是人物蒸发了。</p>
+    <div style="overflow:auto;max-height:60vh">
+      <table style="border-collapse:collapse;font-size:12px">
+        <thead><tr><th style="text-align:left">人物</th>${head}</tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>
+    <div class="modal-foot"><button class="btn btn-primary" id="mxClose">知道了</button></div>`,
+  (box) => { box.querySelector('#mxClose').onclick = closeModal; });
+});
+
 async function ccSubmit() {
   if (!S.novel) return toast('先打开作品', 'err');
   const list = (S.novel.chapters || []).filter(Boolean).slice().sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0));
@@ -18122,6 +18184,12 @@ async function openReleaseCenter() {
         <div class="release-asset-head"><span>封面文案（一句）</span><span class="dim small" id="rcCoverLen"></span><button class="btn btn-sm btn-text" data-gen="releaseCover">AI 生成</button></div>
         <input class="input" id="rcCover" maxlength="60" placeholder="封面上写一句吸引人的话" value="${esc(assets.coverCopy || '')}" />
       </div>
+      <div class="btn-row" style="flex-wrap:wrap">
+        <button class="btn btn-sm" id="rcExportPack">导出投稿包（简介+卖点+标签+前 3 章）</button>
+        <input class="input" id="rcCoverModel" style="width:170px" placeholder="画图模型名" title="服务商支持的画图模型，如 gpt-image-1 / dall-e-3 / flux；留空用 gpt-image-1" value="${esc(S.config?.coverImageModel || '')}" />
+        <button class="btn btn-sm" id="rcGenCoverImg">AI 生成封面图</button>
+      </div>
+      <p class="dim small">封面图用当前模型服务商的画图接口生成并设为作品封面；服务商不支持画图时会报错，不影响现有封面。</p>
     </div>
 
     <div class="release-section">
@@ -18298,6 +18366,53 @@ async function openReleaseCenter() {
         }
         toast(`发布物料：已生成 ${done} 项${skipped ? `，跳过 ${skipped} 项（已有内容）` : ''}`, 'ok');
       } finally { allBtn.disabled = false; }
+    };
+
+    /* 补缺：投稿包一键导出——上架资料 + 前 3 章打包成一个文本文件 */
+    box.querySelector('#rcExportPack').onclick = () => {
+      const chapters = (novel.chapters || []).filter(Boolean).slice(0, 3);
+      const parts = [
+        `《${novel.title}》投稿包`,
+        novel.author ? `作者：${novel.author}` : '',
+        novel.genre ? `类型：${novel.genre}` : '',
+        '',
+        '【简介】', synopsisEl.value.trim() || '（未填）', '',
+        '【核心卖点】', sellingEl.value.trim() || '（未填）', '',
+        '【标签】', tagsEl.value.trim() || '（未填）', '',
+        '【封面文案】', coverEl.value.trim() || '（未填）', '',
+        '【正文试读】',
+        ...chapters.flatMap((ch) => ['', `第 ${ch.no} 章 ${ch.title || ''}`, '', String(ch.content || '')]),
+      ];
+      const blob = new Blob([parts.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${novel.title}-投稿包.txt`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('投稿包已导出', 'ok');
+    };
+
+    /* 补缺：AI 封面图——用服务商画图接口生成，成功才替换封面 */
+    box.querySelector('#rcGenCoverImg').onclick = async (e) => {
+      const btn = e.currentTarget;
+      const model = box.querySelector('#rcCoverModel').value.trim();
+      btn.disabled = true;
+      btn.textContent = '生成中…';
+      try {
+        if (model && model !== (S.config?.coverImageModel || '')) {
+          await api.send('/api/config', { coverImageModel: model });
+          if (S.config) S.config.coverImageModel = model;
+        }
+        const prompt = `网络小说封面插画，无文字。书名《${novel.title}》，类型：${novel.genre || '小说'}。${synopsisEl.value.trim()} ${coverEl.value.trim()} 竖版构图，电影感光影，高质量细节，不要出现任何文字和字母。`;
+        const j = await api.send(`/api/novels/${novel.id}/cover/generate`, { prompt, model });
+        if (S.novel && S.novel.id === novel.id) S.novel.cover = j.cover;
+        toast('封面图已生成并设为作品封面', 'ok');
+      } catch (err) {
+        toast(`封面图生成失败：${errMsg(err)}`, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'AI 生成封面图';
+      }
     };
 
     box.querySelector('#rcRunCheck').onclick = renderCheck;
@@ -19781,7 +19896,11 @@ async function boot() {
   refreshTrashCount();
   setView('shelf');
   loadStats();
-  if (!S.config?.providers?.length) {
+  /* 首启向导（补缺）：书架为空且从没看过指南时，自动打开新手指南（只弹一次） */
+  if (!S.novels?.length && !localStorage.getItem('shu.onboarded')) {
+    localStorage.setItem('shu.onboarded', '1');
+    setTimeout(() => openHelpModal(), 600);
+  } else if (!S.config?.providers?.length) {
     setTimeout(() => toast('第一次使用：点「一键开书」，会先带你接好模型'), 500);
   }
 }

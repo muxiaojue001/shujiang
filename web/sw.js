@@ -3,7 +3,7 @@
    /api/ 一律直连网络，绝不缓存——作品数据和模型请求必须实时。 */
 'use strict';
 
-var CACHE = 'shujiang-shell-v13';
+var CACHE = 'shujiang-shell-v14';
 var SHELL = [
   '/',
   '/index.html',
