@@ -4,9 +4,15 @@
 
 **本地优先 · 运行时零依赖 · 数据可迁移**
 
-当前版本 **v1.0.40**，[更新记录](RELEASE_NOTES.md) · [下载](https://github.com/MistHowlJade/shujiang/releases/latest)
+当前发布版 **v1.0.40**，[更新记录](RELEASE_NOTES.md) · [下载](https://github.com/MistHowlJade/shujiang/releases/latest)
+
+> `main` 分支在此基础上完成了一轮改版（界面重设计 + 功能补缺，详见 [REDESIGN.md](REDESIGN.md)），尚未打正式发布包；想先体验可从源码运行，或在 Actions 里手动触发双平台构建取产物。
 
 ## 界面
+
+改版后的界面采用 Apple 设计语言：毛玻璃顶栏 / 侧栏 / AI 面板、SF 字体栈、书名与正文衬线排版、黑白单色主按钮；浅色为 `#F5F5F7` 灰底 + 纯白卡片，深色为纯黑底。主题可在设置里切换深色 / 浅色 / 柔光玻璃，也可选择**跟随系统**深浅色自动切换。手机浏览器打开同一地址即是移动端布局（底部导航 + AI 底部面板），支持添加到主屏幕（PWA）。
+
+下图为 v1.0.40 发布版界面，`main` 分支的新设计截图待补：
 
 <table width="100%">
   <tr>
@@ -28,6 +34,8 @@
 
 系统要求：Windows 10 / 11；源码模式需要 Node.js 18+。发布包未签名，首次运行时 Windows SmartScreen 会提示，选择「更多信息 → 仍要运行」即可。便携版不写入系统安装目录，作品数据位于 exe 同级的 `data/`。
 
+Linux 包（AppImage / deb）已可由 GitHub Actions 构建：在仓库 Actions 页手动运行 `build-desktop` 工作流，产物在运行记录的 Artifacts 区下载；推 `v*` 标签时双平台产物会同时附到对应 Release。
+
 ## 快速开始
 
 1. 下载并运行便携版。
@@ -41,23 +49,25 @@
 tools\node\node.exe server\server.js
 ```
 
-常用环境变量：`SHU_PORT`（端口，默认 8848）、`SHU_NO_OPEN=1`（不自动开浏览器）、`SHU_UPSTREAM_IDLE`（模型超时毫秒）、`SHU_DATA_DIR`（数据目录）。
+常用环境变量：`SHU_PORT`（端口，默认 8848）、`SHU_NO_OPEN=1`（不自动开浏览器）、`SHU_UPSTREAM_IDLE`（模型超时毫秒）、`SHU_DATA_DIR`（数据目录）、`SHU_NO_AUTOBACKUP=1`（关闭全量自动备份）。
 
 ## 功能
 
 | 模块 | 内容 |
 | --- | --- |
-| 写作 | 三栏工作台、自动保存、生成本章、续写、批量生成、模型对比、段落润色 / 扩写 / 精简 / 改写、专注模式、章节看板 |
-| 设定 | 分卷与章纲、人物卡、关系图谱、人物弧光、世界观、时间线、线索、结构节拍、文风与规则 |
-| 检查 | 文字校对、全书体检、一致性检查、交稿检查；可选读者视角检查（爽点 / 毒点 / 断章 / 敏感内容） |
+| 写作 | 三栏工作台、自动保存、生成本章、续写、批量生成、模型对比、段落润色 / 扩写 / 精简 / 改写、专注模式、章节看板、**朗读本章**（浏览器语音合成，听读校对） |
+| 设定 | 分卷与章纲、人物卡、关系图谱、人物弧光、世界观、时间线（列表 / 时间轴双视图）、线索、结构节拍、文风与规则、**文风库**（提取的文风存为作者级资产，跨作品复用） |
+| 检查 | 检查中心三档：**快速检查**（本地校对 + 一致性 + 全书体检 + 交稿检查一键串行）、**AI 深读**（责编评审 + 毒点 + 断章 + 敏感）、单项检查折叠区；体检 / 交稿结果按作品存档，再次检查先给与上次的对比 |
+| 发布 | 发布中心上架资料（简介 / 卖点 / 标签 / 封面文案）可一键串行生成，已有内容不覆盖 |
 | 导入 | TXT / Markdown / Word，自动识别 UTF-8、UTF-16、GBK / GB18030，按「第X章」「第X卷」切分 |
 | 导出 | TXT、Markdown、Word、EPUB、打印稿 / PDF、JSON 备份；支持章节区间、仅定稿、附带大纲与人物小传 |
-| 阅读与版本 | 阅读模式、版本历史、回收站；JSON 备份含正文、设定、大纲、记忆、批注和自定义封面 |
-| 检索 | `Ctrl+K` 命令面板、全书查找 / 替换、跨作品全局检索 |
+| 阅读与版本 | 阅读模式、版本历史（每 10 分钟自动快照）、回收站；**全量自动备份**每 24 小时把全部作品导出到 `data` 同级 `shujiang-backups/`，保留最近 7 份，密钥不外带 |
+| 检索 | `Ctrl+K` 命令面板、全书查找 / 替换、跨作品全局检索；语义向量检索为设置页高级选项 |
+| 移动端 | 响应式布局 + PWA（图标、离线外壳缓存），手机浏览器访问电脑上的服务即可写作 |
 
 ## 模型
 
-支持任何兼容 OpenAI Chat Completions 接口的服务，包括 DeepSeek、通义、Kimi、智谱、豆包、OpenAI、Ollama 本地服务和各类中转站。非流式返回、数组式 `delta`、`reasoning` 字段、SSE 拆包、错误帧等常见差异已在服务端处理；401、额度不足、模型名错误和超时会分别给出提示。
+支持任何兼容 OpenAI Chat Completions 接口的服务，包括 DeepSeek、通义、Kimi、智谱、豆包、OpenAI、Ollama 本地服务和各类中转站。非流式返回、数组式 `delta`、`reasoning` 字段、SSE 拆包、错误帧等常见差异已在服务端处理；401、额度不足、模型名错误和超时会分别给出提示。设置里可设月度预算，超支时每月提醒一次（仅提醒，不拦截）。
 
 联网搜索由你配置的模型提供（通义 `enable_search`、Gemini `google_search`、OpenRouter `web` 插件或自定义参数），应用本身不抓取网页。
 
@@ -73,22 +83,23 @@ Base URL 填 `http://127.0.0.1:8890/v1`，API Key 任意，模型选 `mock-write
 
 ```text
 data/
-  config.json            服务商、密钥、生成参数、稿纸排版
+  config.json            服务商、密钥、生成参数、稿纸排版、文风库
   stats.json             每日码字量与日更目标
   novels/                单部作品一个 JSON：设定 + 全部章节
   covers/                自定义封面
   backups/               版本历史快照
   trash/                 回收站
+shujiang-backups/        全量自动备份（data 同级，每 24 小时一份，保留 7 份）
 ```
 
 - 除你配置并主动触发的模型请求外，应用不发出任何外部请求。
-- 密钥只在本机 `config.json`，不随作品导出。
+- 密钥只在本机 `config.json`，不随作品导出；全量自动备份里的配置会清空密钥。
 - 复制整个 `data/` 目录即可完成备份或迁移。
 - 作品与密钥以明文 JSON 存储，不提供云同步或加密保险箱。
 
 ## 开发
 
-运行时零依赖；`devDependencies` 仅含 `electron` 与 `electron-builder`，用于打包。
+运行时零依赖；`devDependencies` 仅含 `electron` 与 `electron-builder`，用于打包。服务端静态资源开启 gzip。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -96,9 +107,13 @@ data/
 | `npm run desktop` | Electron 桌面版 |
 | `npm run mock` | 假模型服务，默认 8890 |
 | `npm run regress` | 回归测试，322 项（未启动假模型时 315 项） |
-| `npm test` | lib 单元测试，641 项 |
+| `npm test` | lib 单元测试，659 项 |
 | `npm run check-refs` | 模块引用检查 |
-| `npm run dist` | 构建便携版 |
+| `npm run dist` / `dist:win` | 构建 Windows 便携版 |
+| `npm run dist:linux` | 构建 Linux AppImage + deb |
+| `npm run dist:all` | 双平台一起构建 |
+
+CI：`.github/workflows/build-desktop.yml`，手动触发或推 `v*` 标签时在 Windows / Ubuntu 上分别出包，产物走 Actions Artifacts；推标签时同时附到 Release。
 
 运行回归前先启动服务：
 
@@ -123,12 +138,14 @@ tools\node\node.exe dev\regress.mjs
 
 **提示「未配置模型」？** 在设置中添加服务商并保存，确认密钥在当前激活的服务商上、模型名正确。
 
-**如何减少 AI 文风？** 设置 →「拆书 · 提取文风」，把提炼结果写进当前作品的文风档案（需先打开作品）。
+**如何减少 AI 文风？** 设置 →「拆书 · 提取文风」，把提炼结果写进当前作品的文风档案（需先打开作品）；也可存入文风库，写下一本书时直接选用，不必重新提取。
+
+**手机上能用吗？** 能。电脑上启动服务后，手机浏览器打开同一局域网地址即可，界面会自动切移动端布局，也可添加到主屏幕当 PWA 用。数据仍只存在电脑上。
 
 **如何换电脑？** 复制整个 `data/` 目录，或导出 JSON 备份迁移单部作品；恢复会新建作品，不覆盖现有数据。
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。发布包未签名，SmartScreen 提示时选择「更多信息 → 仍要运行」。所有发行版均可由本仓库源码通过 `npm run dist` 构建验证。
+MIT，见 [LICENSE](LICENSE)。发布包未签名，SmartScreen 提示时选择「更多信息 → 仍要运行」。所有发行版均可由本仓库源码构建验证（`npm run dist:win` / `dist:linux`）。
 
 问题与建议：<https://github.com/MistHowlJade/shujiang/issues>

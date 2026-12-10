@@ -753,13 +753,24 @@ function syncDocumentTitle() {
 $$('#topnav .tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 $('#brandHome').addEventListener('click', () => setView('shelf'));
 
-const UI_THEMES = ['dark', 'light', 'soft'];
+const UI_THEMES = ['auto', 'dark', 'light', 'soft'];
 const GLASS_LEVELS = ['clear', 'mid', 'mist'];
 function normalizeUiTheme(v) { return UI_THEMES.includes(v) ? v : 'soft'; }
+/* 跟随系统：auto 按系统深浅色解析成 dark/light，系统切换时实时跟随 */
+function resolveUiTheme(choice) {
+  if (choice !== 'auto') return choice;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if (document.body.dataset.themeChoice === 'auto') {
+    document.body.dataset.theme = resolveUiTheme('auto');
+    renderThemeIcon();
+  }
+});
 function normalizeGlassLevel(v) { return GLASS_LEVELS.includes(v) ? v : 'mid'; }
 
 function renderAppearance() {
-  const theme = normalizeUiTheme(document.body.dataset.theme);
+  const theme = normalizeUiTheme(document.body.dataset.themeChoice || document.body.dataset.theme);
   const level = normalizeGlassLevel(document.body.dataset.glass);
   $$('#uiThemeSeg button').forEach((b) => {
     const on = b.dataset.uiTheme === theme;
@@ -784,7 +795,8 @@ function renderAppearance() {
 
 function setUiTheme(next, persist = true) {
   const theme = normalizeUiTheme(next);
-  document.body.dataset.theme = theme;
+  document.body.dataset.themeChoice = theme;
+  document.body.dataset.theme = resolveUiTheme(theme);
   renderThemeIcon();
   renderAppearance();
   if (S.config) S.config.ui = { ...(S.config.ui || {}), theme, themeChosen: true };
@@ -800,18 +812,20 @@ function setGlassLevel(next, persist = true) {
 }
 
 function renderThemeIcon() {
-  const theme = normalizeUiTheme(document.body.dataset.theme);
-  const meta = theme === 'dark'
-    ? { icon: 'sun', next: '浅色主题' }
-    : theme === 'light'
-      ? { icon: 'glass', next: '柔光玻璃（实验）' }
-      : { icon: 'moon', next: '深色主题' };
+  const theme = normalizeUiTheme(document.body.dataset.themeChoice || document.body.dataset.theme);
+  const meta = theme === 'auto'
+    ? { icon: 'moon', next: '深色主题' }
+    : theme === 'dark'
+      ? { icon: 'sun', next: '浅色主题' }
+      : theme === 'light'
+        ? { icon: 'glass', next: '柔光玻璃（实验）' }
+        : { icon: 'sun', next: '跟随系统' };
   $('#themeBtn').innerHTML = ico(meta.icon);
   $('#themeBtn').title = `切换到${meta.next}`;
   $('#themeBtn').setAttribute('aria-label', `切换到${meta.next}`);
 }
 $('#themeBtn').addEventListener('click', () => {
-  const i = UI_THEMES.indexOf(normalizeUiTheme(document.body.dataset.theme));
+  const i = UI_THEMES.indexOf(normalizeUiTheme(document.body.dataset.themeChoice || document.body.dataset.theme));
   setUiTheme(UI_THEMES[(i + 1) % UI_THEMES.length]);
 });
 $$('#uiThemeSeg button').forEach((b) => b.addEventListener('click', () => setUiTheme(b.dataset.uiTheme)));
@@ -19667,7 +19681,8 @@ async function boot() {
   try {
     S.config = await api.get('/api/config');
     const ui = S.config.ui || {};
-    document.body.dataset.theme = normalizeUiTheme(ui.theme || 'soft');
+    document.body.dataset.themeChoice = normalizeUiTheme(ui.theme || 'soft');
+    document.body.dataset.theme = resolveUiTheme(document.body.dataset.themeChoice);
     document.body.dataset.glass = normalizeGlassLevel(ui.glassLevel);
     renderAppearance();
   } catch (err) {
