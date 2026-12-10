@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import {
-  ROOT, DATA_DIR, ensureDirs, loadConfig, saveConfig, maskKey,
+  ROOT, DATA_DIR, ensureDirs, loadConfig, saveConfig, maskKey, readJson,
   listNovels, createNovel, createSampleNovel, getNovel, saveNovel, deleteNovel, trashNovel, listTrash, restoreNovel, purgeTrash, purgeAllTrash, newId, countWords,
   listSnapshots, createSnapshot, readSnapshot, chapterVolumeIds, volumeLabel, chapterTitleText,
   findOutlineEntry, CHAPTER_STAGES, cleanTargetWords, cleanPalette,
@@ -942,6 +942,63 @@ async function handleApi(req, res, url) {
     } catch (err) {
       return sendJson(res, 200, { ok: false, error: networkErrorText(err) });
     }
+  }
+
+  /* --- 全量自动备份：列表与恢复（恢复为新作品，不覆盖现有数据） --- */
+  if (seg[1] === 'autobackups' && seg.length === 2 && method === 'GET') {
+    const dir = autoBackupDir();
+    const backups = [];
+    if (fs.existsSync(dir)) {
+      for (const name of fs.readdirSync(dir).filter((x) => x.startsWith('auto-')).sort().reverse()) {
+        const full = path.join(dir, name);
+        if (!fs.statSync(full).isDirectory()) continue;
+        const files = fs.readdirSync(full)
+          .filter((f) => f.endsWith('.json') && !f.startsWith('config'))
+          .map((f) => ({ name: f, size: fs.statSync(path.join(full, f)).size }));
+        backups.push({ dir: name, at: fs.statSync(full).mtimeMs, files });
+      }
+    }
+    return sendJson(res, 200, { backups });
+  }
+  if (seg[1] === 'autobackups' && seg[2] === 'restore' && seg.length === 3 && method === 'POST') {
+    const body = await readBody(req);
+    const dirName = path.basename(String(body.dir || ''));
+    const fileName = path.basename(String(body.file || ''));
+    if (!dirName.startsWith('auto-') || !fileName.endsWith('.json') || fileName.startsWith('config')) {
+      return sendJson(res, 400, { error: '备份文件无效' });
+    }
+    const full = path.join(autoBackupDir(), dirName, fileName);
+    const data = readJson(full, null);
+    if (!data || !Array.isArray(data.chapters)) return sendJson(res, 400, { error: '这不是一份作品备份' });
+    const n = structuredClone(data);
+    const now = Date.now();
+    n.id = newId('n');
+    n.title = `${String(n.title || '未命名作品').slice(0, 100)}（恢复）`;
+    n.createdAt = now;
+    n.updatedAt = now;
+    const chapterIds = new Map();
+    for (const ch of n.chapters) {
+      if (ch && typeof ch === 'object') {
+        const nid = newId('c');
+        if (ch.id) chapterIds.set(ch.id, nid);
+        ch.id = nid;
+      }
+    }
+    const remap = (v) => {
+      if (Array.isArray(v)) return v.map(remap);
+      if (!v || typeof v !== 'object') return v;
+      const o = {};
+      for (const [k, val] of Object.entries(v)) {
+        o[k] = (k === 'chapterId' && typeof val === 'string') ? (chapterIds.get(val) || '') : remap(val);
+      }
+      return o;
+    };
+    for (const key of ['bible', 'outline', 'beats', 'arcs', 'relations', 'threads', 'meta']) {
+      if (n[key]) n[key] = remap(n[key]);
+    }
+    ensureDirs();
+    saveNovel(n);
+    return sendJson(res, 200, { novel: { id: n.id, title: n.title } });
   }
 
   /* --- 作品列表 --- */

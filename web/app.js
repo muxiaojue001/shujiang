@@ -11211,16 +11211,43 @@ function ccRecordCheck(kind, issues) {
     hist.push({ kind, at: Date.now(), issues });
     while (hist.length > 20) hist.shift();
     saveNovelPart({ meta });
-    return prev;
-  } catch { return null; }
+    return { prev, hist: hist.filter((h) => h && h.kind === kind) };
+  } catch { return { prev: null, hist: [] }; }
 }
-function ccCompareItem(kindLabel, prev, issues) {
+function ccCompareItem(kindLabel, rec, issues) {
+  const prev = rec?.prev;
   if (!prev) return null;
   const d = new Date(prev.at);
   const when = `${d.getMonth() + 1}月${d.getDate()}日`;
   const diff = issues - prev.issues;
   const trend = diff < 0 ? `，少了 ${-diff} 项` : diff > 0 ? `，多了 ${diff} 项` : '，和上次一样';
-  return { source: 'history', severity: 'hint', message: `上次${kindLabel}（${when}）发现 ${prev.issues} 项，本次 ${issues} 项${trend}` };
+  /* 趋势小图：最近 10 次问题数的柱状走势，一眼看出在变好还是变坏 */
+  const counts = (rec.hist || []).slice(-10).map((h) => h.issues);
+  let spark = '';
+  if (counts.length >= 3) {
+    const blocks = '▁▂▃▄▅▆▇█';
+    const max = Math.max(...counts, 1);
+    spark = `；近 ${counts.length} 次走势 ${counts.map((c) => blocks[Math.min(7, Math.round((c / max) * 7))]).join('')}（${counts.join('→')}）`;
+  }
+  return { source: 'history', severity: 'hint', message: `上次${kindLabel}（${when}）发现 ${prev.issues} 项，本次 ${issues} 项${trend}${spark}` };
+}
+
+/* 自定义敏感词库（补缺）：作者自维护的雷区词，快速检查时本地扫描全部章节，不花 token */
+function ccCustomWords() {
+  const words = String(S.config?.customSensitiveWords || '').split('\n').map((w) => w.trim()).filter(Boolean);
+  if (!words.length || !S.novel) return;
+  const items = [];
+  for (const ch of (S.novel.chapters || []).filter(Boolean)) {
+    const text = String(ch.content || '');
+    if (!text) continue;
+    for (const w of words) {
+      let count = 0;
+      let i = text.indexOf(w);
+      while (i !== -1) { count += 1; i = text.indexOf(w, i + w.length); }
+      if (count) items.push({ source: 'custom', severity: 'warn', chapterId: ch.id, message: `自定义敏感词「${w}」在第 ${ch.no} 章出现 ${count} 次` });
+    }
+  }
+  if (items.length) ccAdd(items);
 }
 
 async function ccSubmit() {
@@ -11329,9 +11356,10 @@ $('#ccQuickBtn')?.addEventListener('click', async (e) => {
   try {
     await ccProof();
     await ccConsistencyScan();
+    ccCustomWords();
     await ccHealth();
     await ccSubmit();
-    toast('快速检查完成：校对、一致性、体检、交稿四项结果都在清单里', 'ok');
+    toast('快速检查完成：校对、一致性、自定义词库、体检、交稿结果都在清单里', 'ok');
   } finally { btn.disabled = false; }
 });
 $('#ccDeepBtn')?.addEventListener('click', async (e) => {
@@ -16643,6 +16671,8 @@ function renderUsageSettings() {
   const cfg = S.config || {};
   const custom = cfg.modelPrices || {};
   $('#cfgUsageBudget').value = Number(cfg.usageBudget) > 0 ? cfg.usageBudget : '';
+  const cw = $('#customWordsInput');
+  if (cw && document.activeElement !== cw) cw.value = cfg.customSensitiveWords || '';
   const rows = [];
   for (const key of USAGE_BUILTIN_KEYS) {
     const def = DEFAULT_MODEL_PRICES[key];
@@ -16917,6 +16947,61 @@ $('#openDataBtn').addEventListener('click', () => {
     <p class="dim small">在项目根目录下。复制整个 data 目录即可完成备份或迁移；API Key 保存在 data\\config.json。</p>
     <div class="modal-foot"><button class="btn btn-primary" id="odClose">知道了</button></div>`,
     (box) => { box.querySelector('#odClose').onclick = closeModal; });
+});
+
+/* 从全量自动备份恢复（补缺）：列出最近 7 份，恢复为新作品，不覆盖现有数据 */
+$('#autoBackupBtn')?.addEventListener('click', async () => {
+  let backups = [];
+  try {
+    backups = (await api.get('/api/autobackups')).backups || [];
+  } catch (err) {
+    return toast(`没能读取自动备份：${errMsg(err)}`, 'err');
+  }
+  if (!backups.length) return toast('还没有全量自动备份（服务运行满 24 小时后会生成第一份）', 'err');
+  const rows = backups.map((b) => {
+    const when = new Date(b.at).toLocaleString('zh-CN', { hour12: false });
+    const files = b.files.map((f) => `
+      <div class="btn-row" style="justify-content:space-between">
+        <span>${esc(f.name.replace(/\.json$/, ''))} <span class="dim small">${(f.size / 1024).toFixed(0)} KB</span></span>
+        <button class="btn btn-sm" data-restore-dir="${esc(b.dir)}" data-restore-file="${esc(f.name)}">恢复为新作品</button>
+      </div>`).join('');
+    return `<p class="dim small" style="margin:12px 0 4px">${esc(when)} 的备份</p>${files || '<p class="dim small">（这份备份里没有作品）</p>'}`;
+  }).join('');
+  showModal(`<h3>从自动备份恢复</h3>
+    <p class="modal-sub">恢复会新建一部带「（恢复）」后缀的作品，不覆盖现有数据。</p>
+    ${rows}
+    <div class="modal-foot"><button class="btn btn-text" id="abClose">关闭</button></div>`,
+  (box) => {
+    box.querySelector('#abClose').onclick = closeModal;
+    box.querySelectorAll('[data-restore-dir]').forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          const j = await api.send('/api/autobackups/restore', { dir: btn.dataset.restoreDir, file: btn.dataset.restoreFile });
+          closeModal();
+          await loadNovels();
+          renderShelf();
+          toast(`已恢复《${j.novel.title}》，在书架里就能看到`, 'ok');
+        } catch (err) {
+          btn.disabled = false;
+          toast(`恢复失败：${errMsg(err)}`, 'err');
+        }
+      };
+    });
+  });
+});
+
+/* 自定义敏感词库：存本机配置，快速检查时本地扫描 */
+$('#customWordsSaveBtn')?.addEventListener('click', async () => {
+  const text = $('#customWordsInput')?.value || '';
+  try {
+    await api.send('/api/config', { customSensitiveWords: text });
+    if (S.config) S.config.customSensitiveWords = text;
+    const n = text.split('\n').map((w) => w.trim()).filter(Boolean).length;
+    toast(n ? `词库已保存（${n} 个词），快速检查时会扫描` : '词库已清空', 'ok');
+  } catch (err) {
+    toast(`词库没能保存：${errMsg(err)}`, 'err');
+  }
 });
 
 /* ============================================================

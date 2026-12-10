@@ -1315,6 +1315,12 @@
             <p class="desc">所有作品存放在项目内的 <code>data/novels/</code>，一部作品一个 JSON 文件，复制走就是备份。另有全量自动备份：每 24 小时把全部作品导出到 data 同级的 <code>shujiang-backups/</code>，保留最近 7 份（配置里的密钥不会带出）。</p>
             <div class="btn-row">
               <button class="btn" id="openDataBtn"><svg class="ico"><use href="#i-folder" /></svg>查看数据位置</button>
+              <button class="btn" id="autoBackupBtn">从自动备份恢复</button>
+            </div>
+            <p class="desc" style="margin-top:14px">自定义敏感词库：一行一个词（你所在平台的雷区词等）。快速检查时会本地扫描全部章节并列入修订清单，不花 token。</p>
+            <textarea class="textarea" id="customWordsInput" rows="4" aria-label="自定义敏感词库" placeholder="一行一个词，例如：&#10;违禁词甲&#10;违禁词乙"></textarea>
+            <div class="btn-row">
+              <button class="btn btn-sm" id="customWordsSaveBtn">保存词库</button>
             </div>
             <p class="desc" style="margin-top:14px">语义检索（高级选项）：用向量模型给设定库 / 人物卡 / 时间线建索引，生成时语义 + 词法混合挑选上下文。需要服务商支持 embedding 模型，会产生少量额外费用；不建索引时用词法相关度，效果接近。</p>
             <div class="semantic-row" id="semanticRow">
