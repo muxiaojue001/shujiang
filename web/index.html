@@ -2,12 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="description" content="书匠：跑在本机的中文长篇小说创作台。AI 起稿、续写、润色，查证设定，作品只在本机 data/ 目录保存。" />
 <meta name="robots" content="noindex,nofollow" />
-<meta name="theme-color" content="#f3f1ea" />
+<meta name="theme-color" content="#f5f5f7" />
 <title>书匠 · AI 长篇小说创作台</title>
 <link rel="stylesheet" href="/style.css?v=1.0.40" />
+<link rel="stylesheet" href="/theme-v2.css?v=5.0" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
 <style id="designv1011">
   /* 书匠 · v1.0.11「东方典籍」视觉重写 —— 暖墨：衬线 + 赭金 + 朱砂 */
   @font-face { font-family: '思源宋体 VF'; src: local('Noto Serif SC'), local('Noto Serif SC VF'), local('NotoSerifSC-VF'); font-display: swap; }
@@ -804,6 +807,7 @@
               <div class="popmenu-sep" role="separator"></div>
               <button class="popmenu-item editor-more-item" id="sprintBtn" type="button" role="menuitemcheckbox" aria-checked="false" title="写作冲刺计时器（Ctrl+Alt+S）"><svg class="ico"><use href="#i-clock" /></svg>写作冲刺计时器</button>
               <button class="popmenu-item editor-more-item" id="healthBtn" type="button" role="menuitem" title="全书体检：本地统计，不花 token（跳到「检查」页签）"><svg class="ico"><use href="#i-pulse" /></svg>全书体检</button>
+              <button class="popmenu-item editor-more-item" id="ttsBtn" type="button" role="menuitem" title="用浏览器内置语音朗读本章，听着校对（不花 token）"><svg class="ico"><use href="#i-play" /></svg><span class="tts-label">朗读本章</span></button>
             </div>
             <div class="editor-wrap">
               <textarea id="chContent" class="editor" spellcheck="false" aria-label="正文" placeholder="在这里写正文，或者用右侧助手生成……&#10;&#10;选中任意段落后会弹出快捷菜单：润色 / 扩写 / 精简 / 改写。"></textarea>
@@ -980,12 +984,6 @@
                         <button class="btn" id="previewCtxBtn"><svg class="ico"><use href="#i-eye" /></svg>查看本次上下文</button>
                         <button class="btn btn-primary" id="sendEditedBtn" hidden><svg class="ico"><use href="#i-spark" /></svg>按此内容生成</button>
                       </div>
-                      <div class="semantic-row" id="semanticRow">
-                        <span class="semantic-status dim small" id="semanticStatus">语义检索：未建立</span>
-                        <input class="input semantic-model-input" id="semanticModelInput" placeholder="text-embedding-3-small" maxlength="80" autocomplete="off" title="向量模型名（按你的服务商实际支持填写，默认 text-embedding-3-small）" aria-label="向量模型名" />
-                        <button class="btn btn-sm btn-text" id="semanticBuildBtn" title="用当前配置的模型把设定库 / 人物卡 / 时间线算成向量，本地保存；生成时语义 + 词法混合检索（可解释、可随时删除）">建立索引</button>
-                        <button class="btn btn-sm btn-text" id="semanticDeleteBtn" hidden>删除索引</button>
-                      </div>
                       <div class="ctx-stats" id="ctxStats"></div>
                       <pre class="ctx-preview" id="ctxPreview"></pre>
                     </div>
@@ -1046,6 +1044,12 @@
                     <option value="bible">只查设定库自相矛盾</option>
                   </select>
                   <div class="btn-row cc-run-row">
+                    <button class="btn btn-sm btn-primary" id="ccQuickBtn" title="本地四项一次跑完：校对、一致性、全书体检、交稿检查，本机计算不花 token">快速检查</button>
+                    <button class="btn btn-sm" id="ccDeepBtn" title="AI 依次做责编评审、毒点、断章、敏感四项扫描，结果汇总到下方清单">AI 深读</button>
+                    <button class="btn btn-sm btn-text" id="ccMoreToggle" aria-expanded="false" aria-controls="ccSingles">单项检查</button>
+                  </div>
+                  <div id="ccSingles" hidden>
+                  <div class="btn-row cc-run-row">
                     <button class="btn btn-sm btn-text cc-chip" id="ccProofBtn" title="标点、引号、常见叠字、段落收尾，本机规则，不花 token"><svg class="ico"><use href="#i-proof" /></svg>本地校对</button>
                     <button class="btn btn-sm btn-text cc-chip" id="ccConsistencyBtn" title="按人物、时间线、伏笔、口吻，找明显矛盾"><svg class="ico"><use href="#i-shield" /></svg>一致性检查</button>
                     <button class="btn btn-sm btn-text cc-chip" id="ccReviewBtn" title="让模型从编辑视角指出可读性问题，而不是抠错字"><svg class="ico"><use href="#i-stamp" /></svg>责编评审</button>
@@ -1057,6 +1061,7 @@
                     <button class="btn btn-sm btn-text cc-chip" id="ccHookBtn" title="评估断章位置">断章评估</button>
                     <button class="btn btn-sm btn-text cc-chip" id="ccSensitivityBtn" title="圈出可能踩线的位置">敏感内容</button>
                     <span class="dim small">AI 扫描</span>
+                  </div>
                   </div>
                   <div class="btn-row">
                     <button class="btn btn-danger-ghost btn-block" id="stopBtn2" hidden title="停止本次生成，已生成的内容会保留"><svg class="ico"><use href="#i-stop" /></svg>停止</button>
@@ -1241,16 +1246,7 @@
                   <button type="button" data-ui-theme="soft">柔光玻璃（实验）</button>
                 </div>
               </div>
-              <div class="paper-row" id="glassLevelRow">
-                <span class="paper-lbl">玻璃</span>
-                <div class="segmented" id="glassLevelSeg" role="group" aria-label="柔光玻璃浓度">
-                  <button type="button" data-glass-level="clear">清透</button>
-                  <button type="button" data-glass-level="mid">标准</button>
-                  <button type="button" data-glass-level="mist">柔雾</button>
-                </div>
-              </div>
             </div>
-            <p class="dim-text" id="glassLevelHint">玻璃浓度只在「柔光玻璃」主题下生效；低配机器或远程桌面建议用「浅色」。</p>
           </div>
 
           <div class="card">
@@ -1304,13 +1300,27 @@
               <button class="btn btn-primary" id="applyStyleBtn" hidden>写入当前作品</button>
             </div>
             <div class="output output-plain" id="styleBox"></div>
+            <p class="desc" style="margin-top:14px">文风库（跨作品复用）：把提取好的文风存进库里，写下一本书时直接选用，不必重新提取。文风库存放在本机配置里，跟作品无关。</p>
+            <div class="btn-row">
+              <select class="select" id="styleLibSelect" aria-label="文风库"></select>
+              <button class="btn btn-sm" id="styleLibSaveBtn">把本次提取存入文风库</button>
+              <button class="btn btn-sm" id="styleLibApplyBtn">用所选文风写入当前作品</button>
+              <button class="btn btn-sm btn-text" id="styleLibDelBtn">删除所选</button>
+            </div>
           </div>
 
           <div class="card">
             <div class="card-head"><h2>数据</h2></div>
-            <p class="desc">所有作品存放在项目内的 <code>data/novels/</code>，一部作品一个 JSON 文件，复制走就是备份。</p>
+            <p class="desc">所有作品存放在项目内的 <code>data/novels/</code>，一部作品一个 JSON 文件，复制走就是备份。另有全量自动备份：每 24 小时把全部作品导出到 data 同级的 <code>shujiang-backups/</code>，保留最近 7 份（配置里的密钥不会带出）。</p>
             <div class="btn-row">
               <button class="btn" id="openDataBtn"><svg class="ico"><use href="#i-folder" /></svg>查看数据位置</button>
+            </div>
+            <p class="desc" style="margin-top:14px">语义检索（高级选项）：用向量模型给设定库 / 人物卡 / 时间线建索引，生成时语义 + 词法混合挑选上下文。需要服务商支持 embedding 模型，会产生少量额外费用；不建索引时用词法相关度，效果接近。</p>
+            <div class="semantic-row" id="semanticRow">
+              <span class="semantic-status dim small" id="semanticStatus">语义检索：未建立</span>
+              <input class="input semantic-model-input" id="semanticModelInput" placeholder="text-embedding-3-small" maxlength="80" autocomplete="off" title="向量模型名（按你的服务商实际支持填写，默认 text-embedding-3-small）" aria-label="向量模型名" />
+              <button class="btn btn-sm btn-text" id="semanticBuildBtn" title="用当前配置的模型把设定库 / 人物卡 / 时间线算成向量，本地保存；生成时语义 + 词法混合检索（可解释、可随时删除）">建立索引</button>
+              <button class="btn btn-sm btn-text" id="semanticDeleteBtn" hidden>删除索引</button>
             </div>
           </div>
 
@@ -1415,6 +1425,7 @@
 
 
 <script src="/app.js" type="module"></script>
+<script src="/ui-v2.js?v=6.0"></script>
 </body>
 </html>
 

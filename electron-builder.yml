@@ -39,6 +39,21 @@ win:
 portable:
   artifactName: ShuJiang-Portable-${version}.${ext}
 
+# Linux 版（v1.0.41 新增）：AppImage 免安装直接跑，deb 给 Debian/Ubuntu 系安装用。
+# 服务端只用 Node 内置模块；数据目录解析（electron/data-dir.mjs）本身与平台无关，
+# Linux 下同样是「本体旁 data/ 优先、本体只读时回退 userData」，无需改代码。
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  icon: build/icon.png
+  category: Office
+  artifactName: ShuJiang-${version}-linux-${arch}.${ext}
+  maintainer: MistHowlJade
+  description: 书匠 · AI 长篇小说创作台（本地运行，零依赖）
+
 # 发布到 GitHub Releases 时，electron-builder 认得 "github"，
 # 这里先不写死仓库信息，发布用手工提供的 token/仓库参数。
 publish: []

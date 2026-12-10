@@ -2,6 +2,7 @@
 // 只监听 127.0.0.1，不对外暴露；所有数据落在项目内 data/ 目录。
 import http from 'node:http';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
@@ -2553,8 +2554,18 @@ function serveStatic(req, res, url) {
     return sendText(res, 404, 'Not Found');
   }
   const ext = path.extname(file).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-  res.end(fs.readFileSync(file));
+  const type = MIME[ext] || 'application/octet-stream';
+  const data = fs.readFileSync(file);
+  /* 精简（改版 P2）：文本类静态资源开 gzip（Node 内置 zlib，仍是零依赖），
+     app.js / style.css 等大文件传输量约省 70%，局域网与 PWA 首屏更快。 */
+  const compressible = /^(text\/|application\/(json|javascript)|image\/svg)/.test(type);
+  if (compressible && data.length > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+    res.end(zlib.gzipSync(data));
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' });
+  res.end(data);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2629,5 +2640,71 @@ function listen(port, attempt = 0) {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* 全量自动备份（改版补缺）                                             */
+/* 版本快照只保住单部作品的历史；这里每 24 小时把全部作品逐部导出为     */
+/* 可直接用现有「导入」打开的 JSON，写到 data 的同级目录 shujiang-backups，*/
+/* data 本身损坏或被误删时不至于全灭。保留最近 7 份，配置里的密钥不外带。 */
+/* 隔离/测试模式（SHU_DATA_DIR 显式指定）时写回 data 内，避免污染真实目录。*/
+/* ------------------------------------------------------------------ */
+const AUTO_BACKUP_KEEP = 7;
+const AUTO_BACKUP_INTERVAL = 24 * 60 * 60 * 1000;
+function autoBackupDir() {
+  return process.env.SHU_DATA_DIR
+    ? path.join(DATA_DIR, 'backups-auto')
+    : path.join(path.dirname(DATA_DIR), 'shujiang-backups');
+}
+function maskConfigSecrets(cfg) {
+  const walk = (v) => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const [k, val] of Object.entries(v)) o[k] = /key|token|secret/i.test(k) ? '' : walk(val);
+      return o;
+    }
+    return v;
+  };
+  return walk(cfg || {});
+}
+function runAutoFullBackup() {
+  try {
+    const novels = listNovels();
+    if (!novels.length) return;
+    const dir = autoBackupDir();
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const dest = path.join(dir, `auto-${stamp}`);
+    fs.mkdirSync(dest, { recursive: true });
+    for (const item of novels) {
+      const n = getNovel(item.id);
+      if (!n) continue;
+      const safe = String(n.title || item.id).replace(/[\\/:*?"<>|]/g, '_').slice(0, 60) || item.id;
+      fs.writeFileSync(path.join(dest, `${safe}.json`), JSON.stringify(n, null, 2));
+    }
+    fs.writeFileSync(path.join(dest, 'config（密钥已清空）.json'), JSON.stringify(maskConfigSecrets(loadConfig()), null, 2));
+    fs.writeFileSync(path.join(dest, '说明.txt'), '书匠全量自动备份：每部作品一个 JSON，可在书匠里用「导入作品/备份」逐部恢复；配置里的密钥已清空，恢复后需重新填写。\n');
+    const olds = fs.readdirSync(dir).filter((x) => x.startsWith('auto-')).sort();
+    while (olds.length > AUTO_BACKUP_KEEP) {
+      fs.rmSync(path.join(dir, olds.shift()), { recursive: true, force: true });
+    }
+    console.log(`全量自动备份完成：${novels.length} 部作品 → ${dest}`);
+  } catch (e) {
+    console.warn('全量自动备份失败（不影响使用）：', e.message);
+  }
+}
+function maybeAutoFullBackup() {
+  try {
+    if (process.env.SHU_NO_AUTOBACKUP === '1') return;
+    const dir = autoBackupDir();
+    const olds = fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.startsWith('auto-')).sort() : [];
+    if (olds.length) {
+      const last = fs.statSync(path.join(dir, olds[olds.length - 1])).mtimeMs;
+      if (Date.now() - last < AUTO_BACKUP_INTERVAL) return;
+    }
+    runAutoFullBackup();
+  } catch { /* 备份检查失败不挡启动 */ }
+}
+
 ensureDirs();
 listen(PORT);
+setTimeout(maybeAutoFullBackup, 5000).unref?.();
+setInterval(maybeAutoFullBackup, 6 * 60 * 60 * 1000).unref?.();

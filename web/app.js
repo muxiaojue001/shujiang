@@ -1025,8 +1025,10 @@ function renderShelf() {
   if (q && !list.length && S.novels.length) {
     const empty = document.createElement('div');
     empty.className = 'shelf-no-match';
-    empty.innerHTML = `<p>没有找到匹配「${esc(q)}」的作品</p><button type="button" class="btn btn-sm" id="shelfNoMatchClear">清空搜索</button>`;
+    empty.innerHTML = `<p>没有找到匹配「${esc(q)}」的作品</p><button type="button" class="btn btn-sm" id="shelfNoMatchClear">清空搜索</button> <button type="button" class="btn btn-sm" id="shelfNoMatchGlobal">在全部作品正文里检索</button>`;
     empty.querySelector('#shelfNoMatchClear')?.addEventListener('click', () => clearShelfSearch());
+    /* 精简（改版 P1）：书架筛选与全局检索打通——筛选无果时可带着同一个词去查正文 */
+    empty.querySelector('#shelfNoMatchGlobal')?.addEventListener('click', () => openGlobalSearch(q));
     grid.appendChild(empty);
   }
 }
@@ -1127,6 +1129,8 @@ function openTrash() {
     </div>
     <div class="trash-list" id="trashList"><div class="find-empty">读取中…</div></div>
     <div class="modal-foot">
+      <button class="btn btn-text" id="trashBibleLink">设定条目最近删除</button>
+      <span style="flex:1"></span>
       <button class="btn btn-text trash-clear" id="trashClear" disabled>清空回收站</button>
       <button class="btn" id="trashClose">关闭</button>
     </div>`,
@@ -1139,6 +1143,8 @@ function openTrash() {
     let items = [];
     let lastQuery = '';
     box.querySelector('#trashClose').onclick = closeModal;
+    /* 精简（改版 P1）：回收站统一入口——作品回收站里也能直达设定条目的最近删除 */
+    box.querySelector('#trashBibleLink').onclick = () => openBibleTrash();
 
     const dateText = (item) => (item.deletedAt ? fmtDate(item.deletedAt) : '未知时间');
 
@@ -4874,6 +4880,62 @@ $('#editorMoreBtn')?.addEventListener('click', (e) => {
 editorMoreMenu?.addEventListener('click', (e) => {
   if (e.target.closest('button.popmenu-item')) closeEditorMore();
 });
+
+/* 朗读本章（补缺）：浏览器内置语音合成，零成本；按句分段排队朗读，避免长文本被截断；再点一次停止 */
+{
+  const ttsBtn = $('#ttsBtn');
+  const ttsLabel = ttsBtn?.querySelector('.tts-label');
+  let ttsSpeaking = false;
+  let ttsChunks = [];
+  let ttsIdx = 0;
+  const ttsSetLabel = () => { if (ttsLabel) ttsLabel.textContent = ttsSpeaking ? '停止朗读' : '朗读本章'; };
+  const ttsStop = () => {
+    ttsSpeaking = false; ttsChunks = []; ttsIdx = 0;
+    try { speechSynthesis.cancel(); } catch { /* 忽略 */ }
+    ttsSetLabel();
+  };
+  const ttsChunkText = (text) => {
+    const out = [];
+    for (const para of String(text).split(/\n+/)) {
+      const s = para.trim();
+      if (!s) continue;
+      let buf = '';
+      for (let piece of s.split(/(?<=[。！？!?；;…])\s*/)) {
+        while (piece.length > 160) { if (buf) { out.push(buf); buf = ''; } out.push(piece.slice(0, 160)); piece = piece.slice(160); }
+        if ((buf + piece).length > 160) { if (buf) out.push(buf); buf = piece; } else buf += piece;
+      }
+      if (buf) out.push(buf);
+    }
+    return out.filter((c) => c.trim());
+  };
+  const ttsNext = () => {
+    if (!ttsSpeaking) return;
+    if (ttsIdx >= ttsChunks.length) { ttsStop(); return; }
+    const u = new window.SpeechSynthesisUtterance(ttsChunks[ttsIdx]);
+    ttsIdx += 1;
+    u.lang = 'zh-CN';
+    const zh = speechSynthesis.getVoices().find((v) => (v.lang || '').toLowerCase().startsWith('zh'));
+    if (zh) u.voice = zh;
+    u.rate = 1.02;
+    u.onend = ttsNext;
+    u.onerror = ttsNext;
+    try { speechSynthesis.speak(u); } catch { ttsStop(); }
+  };
+  if (ttsBtn && !('speechSynthesis' in window)) { ttsBtn.disabled = true; ttsBtn.title = '当前浏览器不支持语音合成'; }
+  ttsBtn?.addEventListener('click', () => {
+    if (ttsSpeaking) { ttsStop(); return; }
+    const text = (($('#chTitle')?.value || '') ? `${$('#chTitle').value}。\n` : '') + ($('#chContent')?.value || '');
+    if (!text.trim()) return toast('本章暂无正文', 'err');
+    ttsChunks = ttsChunkText(text);
+    if (!ttsChunks.length) return;
+    ttsIdx = 0;
+    ttsSpeaking = true;
+    ttsSetLabel();
+    try { speechSynthesis.cancel(); } catch { /* 忽略 */ }
+    ttsNext();
+  });
+  window.addEventListener('pagehide', ttsStop);
+}
 document.addEventListener('mousedown', (e) => {
   if (!editorMoreMenu || editorMoreMenu.hidden) return;
   if (editorMoreMenu.contains(e.target)) return;
@@ -11084,14 +11146,15 @@ async function ccConsistencyScan() {
 
 $('#ccConsistencyBtn').addEventListener('click', ccConsistencyScan);
 
-$('#ccReviewBtn').addEventListener('click', async () => {
+async function ccReview() {
   if (!S.novel) return toast('先打开作品', 'err');
   const text = await runStream({ task: 'review', novelId: S.novel.id, chapterId: S.chapterId, payload: scopeForCheck() }, { target: 'check' });
   if (text?.trim()) {
     showAssistTab('check');
     ccAdd([{ source: 'review', severity: 'hint', message: '责编评审意见', detail: text }]);
   }
-});
+}
+$('#ccReviewBtn').addEventListener('click', ccReview);
 
 async function ccProof() {
   if (!S.novel) return toast('先打开作品', 'err');
@@ -11125,11 +11188,35 @@ async function ccProof() {
   ccAdd(items);
 }
 
+/* 检查结果存档（补缺）：体检/交稿的结果按作品存最近 20 次，再次检查时先给一条与上次的对比 */
+function ccRecordCheck(kind, issues) {
+  try {
+    const meta = S.novel.meta || (S.novel.meta = {});
+    const hist = Array.isArray(meta.checkHistory) ? meta.checkHistory : (meta.checkHistory = []);
+    const prev = [...hist].reverse().find((h) => h && h.kind === kind) || null;
+    hist.push({ kind, at: Date.now(), issues });
+    while (hist.length > 20) hist.shift();
+    saveNovelPart({ meta });
+    return prev;
+  } catch { return null; }
+}
+function ccCompareItem(kindLabel, prev, issues) {
+  if (!prev) return null;
+  const d = new Date(prev.at);
+  const when = `${d.getMonth() + 1}月${d.getDate()}日`;
+  const diff = issues - prev.issues;
+  const trend = diff < 0 ? `，少了 ${-diff} 项` : diff > 0 ? `，多了 ${diff} 项` : '，和上次一样';
+  return { source: 'history', severity: 'hint', message: `上次${kindLabel}（${when}）发现 ${prev.issues} 项，本次 ${issues} 项${trend}` };
+}
+
 async function ccSubmit() {
   if (!S.novel) return toast('先打开作品', 'err');
   const list = (S.novel.chapters || []).filter(Boolean).slice().sort((a, b) => (Number(a.no) || 0) - (Number(b.no) || 0));
   const report = buildSubmitCheck(S.novel, list, {});
   const errs = (report.items || []).filter((x) => x.level !== 'ok');
+  const prevSubmit = ccRecordCheck('submit', errs.length);
+  const cmpSubmit = ccCompareItem('交稿检查', prevSubmit, errs.length);
+  if (cmpSubmit) ccAdd([cmpSubmit]);
   ccAdd(errs.map((x) => ({
     source: 'submit',
     severity: x.level === 'error' ? 'error' : 'warn',
@@ -11165,7 +11252,11 @@ async function ccHealth() {
   for (const s of (report.payoffSlumps || [])) items.push({ source: 'health', severity: 'hint', key: healthKey('payoff', s.id || s), message: `爽点断档 ${s.count} 章 ≤1 分` });
   for (const c of (report.lowDialogue || [])) items.push({ source: 'health', severity: 'hint', chapterNo: c.no, chId: c.id, message: `第 ${c.no} 章对话密度偏低（${(c.dialogue * 100).toFixed(1)}%）` });
   for (const c of (report.highDialogue || [])) items.push({ source: 'health', severity: 'hint', chapterNo: c.no, chId: c.id, message: `第 ${c.no} 章对话密度偏高（${(c.dialogue * 100).toFixed(1)}%）` });
+  const healthIssues = items.length;
   if (!items.length) items.push({ source: 'health', severity: 'hint', message: '全书体检通过：没有需要提醒的问题' });
+  const prevHealth = ccRecordCheck('health', healthIssues);
+  const cmpHealth = ccCompareItem('全书体检', prevHealth, healthIssues);
+  if (cmpHealth) items.unshift(cmpHealth);
   ccAdd(items);
 }
 
@@ -11208,6 +11299,44 @@ $('#ccSensitivityBtn').addEventListener('click', () => ccAiScanRun('sensitivity'
 $('#ccProofBtn').addEventListener('click', ccProof);
 $('#ccHealthBtn').addEventListener('click', ccHealth);
 $('#ccSubmitBtn').addEventListener('click', ccSubmit);
+
+/* 精简（改版 P0）：检查中心收敛为三档——快速检查 / AI 深读 / 单项检查。
+   原单项入口与行为全部保留（命令面板等处仍靠程序化点击它们），只是收进折叠区。 */
+$('#ccMoreToggle')?.addEventListener('click', () => {
+  const box = $('#ccSingles');
+  if (!box) return;
+  box.hidden = !box.hidden;
+  $('#ccMoreToggle').setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+});
+$('#ccQuickBtn')?.addEventListener('click', async (e) => {
+  if (!S.novel) return toast('先打开作品', 'err');
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await ccProof();
+    await ccConsistencyScan();
+    await ccHealth();
+    await ccSubmit();
+    toast('快速检查完成：校对、一致性、体检、交稿四项结果都在清单里', 'ok');
+  } finally { btn.disabled = false; }
+});
+$('#ccDeepBtn')?.addEventListener('click', async (e) => {
+  if (!S.novel) return toast('先打开作品', 'err');
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await ccReview();
+    const ch = currentChapter();
+    if (!ch || !String(ch.content || '').trim()) {
+      toast('AI 深读：责编评审已完成；毒点/断章/敏感要先打开有正文的章节', 'ok');
+      return;
+    }
+    await ccAiScanRun('poison', 'poison');
+    await ccAiScanRun('hook', 'hook');
+    await ccAiScanRun('sensitivity', 'sensitivity');
+    toast('AI 深读完成：评审与三项扫描结果都在清单里', 'ok');
+  } finally { btn.disabled = false; }
+});
 
 /* ============================================================
  * 8. 资料面板（上下文预览 / 改后重发）
@@ -11781,9 +11910,11 @@ $('#compileScenesBtn').addEventListener('click', async () => {
  * ============================================================ */
 let bibleTab = 'outline';
 /* 15 个平铺页签收成 3 组：设定 / 结构 / 创作。
- * 组只是一个显示筛选，bibleTab 与 data-bible 的值保持原样，旧入口不受影响。 */
+ * 组只是一个显示筛选，bibleTab 与 data-bible 的值保持原样，旧入口不受影响。
+ * 精简（改版 P1）：时间轴视图并入时间线页签（同一份数据、页内切换视图），
+ * timelineViz 不再占页签位，但其页签按钮与渲染都保留，程序化点击照常工作。 */
 const BIBLE_GROUPS = {
-  setting: ['outline', 'characters', 'world', 'timeline', 'timelineViz', 'glossary'],
+  setting: ['outline', 'characters', 'world', 'timeline', 'glossary'],
   structure: ['beats', 'arcs', 'payoff', 'relations', 'threads', 'reveal'],
   create: ['inspirations', 'genlog', 'style'],
 };
@@ -15471,6 +15602,7 @@ function renderTimelineTab(host, n) {
     <div class="bible-block">
       <h2>时间线
         <span style="flex:1"></span>
+        <button class="btn btn-sm" id="goViz">时间轴视图</button>
         <button class="btn btn-sm" id="addTl">${ico('plus')}新增节点</button>
       </h2>
       <p class="dim small">故事世界的关键时间点。写到相关情节时会自动带上，防止前后时间对不上。</p>
@@ -15493,6 +15625,7 @@ function renderTimelineTab(host, n) {
   bindBibleSearch(host, 'timeline', renderList);
   renderList();
 
+  $('#goViz', host).onclick = () => $('#bibleTabs button[data-bible="timelineViz"]')?.click();
   $('#addTl', host).onclick = () => {
     S.bibleSearch.timeline = '';
     n.bible.timeline.push({ id: uid('t'), time: '', title: '', desc: '' });
@@ -15568,6 +15701,7 @@ function renderTimelineVizTab(host, n) {
     <div class="bible-block">
       <h2>时间轴
         <span style="flex:1"></span>
+        <button class="btn btn-sm" id="goList">列表视图</button>
         <button class="btn btn-sm" id="addTlViz">${ico('plus')}新增节点</button>
       </h2>
       <p class="dim small">故事世界的关键时间点可视化。有关联章节的节点单击直接跳转；双击节点回到时间线编辑。中文数字与阿拉伯数字都会参与排序。</p>
@@ -15722,6 +15856,7 @@ function renderTimelineVizTab(host, n) {
   bindBibleSearch(host, 'timelineViz', renderViz);
   renderViz();
 
+  $('#goList', host)?.addEventListener('click', () => $('#bibleTabs button[data-bible="timeline"]')?.click());
   $('#addTlViz', host)?.addEventListener('click', () => {
     $('#bibleTabs button[data-bible="timeline"]')?.click();
     setTimeout(() => {
@@ -16677,6 +16812,31 @@ function syncStyleApplyButton() {
   btn.hidden = !S.novel || !S.styleDraft;
   btn.disabled = !S.novel;
   btn.title = S.novel ? `写入《${S.novel.title}》的文风档案` : '先在书架打开一部作品，再写入文风档案';
+  syncStyleLibrary();
+}
+
+/* 文风库（补缺）：文风是作者级资产，存配置里跨作品复用，不必每本书重新提取 */
+function styleLibrary() {
+  return Array.isArray(S.config?.styleLibrary) ? S.config.styleLibrary : [];
+}
+function syncStyleLibrary() {
+  const sel = $('#styleLibSelect');
+  if (!sel) return;
+  const lib = styleLibrary();
+  sel.innerHTML = lib.length
+    ? lib.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')
+    : '<option value="">（文风库还是空的）</option>';
+  const applyBtn = $('#styleLibApplyBtn');
+  if (applyBtn) applyBtn.disabled = !lib.length || !S.novel;
+  const delBtn = $('#styleLibDelBtn');
+  if (delBtn) delBtn.disabled = !lib.length;
+  const saveBtn = $('#styleLibSaveBtn');
+  if (saveBtn) saveBtn.disabled = !S.styleDraft;
+}
+async function saveStyleLibrary(lib) {
+  S.config = { ...(S.config || {}), styleLibrary: lib };
+  await api.send('/api/config', { styleLibrary: lib });
+  syncStyleLibrary();
 }
 
 $('#analyzeStyleBtn').addEventListener('click', async () => {
@@ -16697,6 +16857,44 @@ $('#applyStyleBtn').addEventListener('click', async () => {
   await api.put(`/api/novels/${target.id}`, { meta: target.meta });
   $('#styleBox').innerHTML += `<div class="status-ok">已写入《${esc(target.title)}》的文风要求。</div>`;
   toast(`已写入《${target.title}》的文风档案`, 'ok');
+});
+$('#styleLibSaveBtn')?.addEventListener('click', () => {
+  if (!S.styleDraft) return toast('先提取一份文风，再存进库里', 'err');
+  const firstLine = (S.styleDraft.split('\n').map((x) => x.replace(/^#+\s*/, '').trim()).find(Boolean) || '').slice(0, 18);
+  showModal(`<h3>存入文风库</h3>
+    <p class="modal-sub">起个名字，以后在任何作品里都能直接选用这份文风。</p>
+    <input class="input" id="styleLibName" maxlength="40" value="${esc(firstLine || '未命名文风')}" aria-label="文风名字" />
+    <div class="modal-foot">
+      <button class="btn btn-text" id="styleLibCancel">取消</button>
+      <button class="btn btn-primary" id="styleLibConfirm">存入</button>
+    </div>`,
+  (box) => {
+    box.querySelector('#styleLibCancel').onclick = closeModal;
+    box.querySelector('#styleLibConfirm').onclick = async () => {
+      const name = box.querySelector('#styleLibName').value.trim() || '未命名文风';
+      const lib = [...styleLibrary(), { id: `sl_${Date.now().toString(36)}`, name, text: S.styleDraft, at: Date.now() }];
+      await saveStyleLibrary(lib);
+      closeModal();
+      toast(`文风「${name}」已存入文风库`, 'ok');
+    };
+  });
+});
+$('#styleLibApplyBtn')?.addEventListener('click', async () => {
+  if (!S.novel) return toast('先在书架打开一部作品', 'err');
+  const profile = styleLibrary().find((p) => p.id === $('#styleLibSelect')?.value);
+  if (!profile) return toast('文风库还是空的', 'err');
+  const target = S.novel;
+  const cur = target.meta.styleNotes || '';
+  target.meta.styleNotes = (cur ? `${cur}\n\n` : '') + profile.text;
+  await api.put(`/api/novels/${target.id}`, { meta: target.meta });
+  toast(`文风「${profile.name}」已写入《${target.title}》`, 'ok');
+});
+$('#styleLibDelBtn')?.addEventListener('click', async () => {
+  const id = $('#styleLibSelect')?.value;
+  const profile = styleLibrary().find((p) => p.id === id);
+  if (!profile) return;
+  await saveStyleLibrary(styleLibrary().filter((p) => p.id !== id));
+  toast(`文风「${profile.name}」已从库里删除`, 'ok');
 });
 $('#openDataBtn').addEventListener('click', () => {
   showModal(`<h3>数据目录</h3>
@@ -17808,7 +18006,7 @@ async function openReleaseCenter() {
     <div class="rc-preview" id="rcPreview"></div>
 
     <div class="release-section">
-      <div class="release-section-head"><b>上架资料</b><span class="dim small">简介 / 卖点 / 标签 / 封面文案，随作品 JSON 备份</span></div>
+      <div class="release-section-head"><b>上架资料</b><span class="dim small">简介 / 卖点 / 标签 / 封面文案，随作品 JSON 备份</span><span style="flex:1"></span><button class="btn btn-sm btn-primary" id="rcGenAll">一键生成全部</button></div>
       <div class="release-asset">
         <div class="release-asset-head"><span>简介</span><span class="dim small" id="rcSynopsisLen"></span><button class="btn btn-sm btn-text" data-gen="releaseBlurb">AI 生成</button></div>
         <textarea class="input" id="rcSynopsis" rows="3" maxlength="240" placeholder="一句话讲清楚这本书写给谁看">${esc(assets.synopsis || '')}</textarea>
@@ -17983,6 +18181,25 @@ async function openReleaseCenter() {
         }
       };
     });
+
+    /* 精简（改版 P0）：发布物料合并——一键依次生成四项；已有内容的字段不覆盖（单项按钮可单独重生成） */
+    box.querySelector('#rcGenAll').onclick = async (e) => {
+      const allBtn = e.currentTarget;
+      const fieldOf = { releaseBlurb: synopsisEl, releaseSelling: sellingEl, releaseTags: tagsEl, releaseCover: coverEl };
+      allBtn.disabled = true;
+      let done = 0, skipped = 0;
+      try {
+        for (const b of box.querySelectorAll('[data-gen]')) {
+          const field = fieldOf[b.dataset.gen];
+          if (field && field.value.trim()) { skipped += 1; continue; }
+          b.click();
+          /* 等这一项跑完（按钮恢复可用）再跑下一项——四项共用一条生成流，不能并发 */
+          for (let i = 0; i < 450 && b.disabled; i += 1) await new Promise((r) => setTimeout(r, 400));
+          done += 1;
+        }
+        toast(`发布物料：已生成 ${done} 项${skipped ? `，跳过 ${skipped} 项（已有内容）` : ''}`, 'ok');
+      } finally { allBtn.disabled = false; }
+    };
 
     box.querySelector('#rcRunCheck').onclick = renderCheck;
 
