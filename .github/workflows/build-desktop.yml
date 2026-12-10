@@ -6,6 +6,8 @@ name: build-desktop
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -20,7 +22,14 @@ jobs:
           node-version: 22
       - name: 安装依赖（仅打包工具，运行时零依赖）
         run: npm ci --ignore-scripts
+      # npm ci --ignore-scripts 会跳过 Electron 的 postinstall 下载，
+      # 所以这里显式补装运行时；走 npmmirror（和 electron-builder.yml 里同一个镜像），
+      # 不直接从 GitHub Releases 拉——Linux 作业就是卡在这一步下载失败的。
       - name: 补 Electron 运行时
+        run: node node_modules/electron/install.js
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+      - name: 核对 Electron 运行时
         run: npx electron --version
       - name: 构建 Windows 便携版
         run: npm run dist:win
@@ -48,7 +57,12 @@ jobs:
           node-version: 22
       - name: 安装依赖（仅打包工具，运行时零依赖）
         run: npm ci --ignore-scripts
+        # 同上：显式补装 Electron 运行时，走 npmmirror，不再依赖 npx 隐式下载。
       - name: 补 Electron 运行时
+        run: node node_modules/electron/install.js
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+      - name: 核对 Electron 运行时
         run: npx electron --version
       - name: 构建 Linux 包
         run: npm run dist:linux
