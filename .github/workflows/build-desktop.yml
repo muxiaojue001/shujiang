@@ -32,7 +32,7 @@ jobs:
       - name: 核对 Electron 运行时
         run: npx electron --version
       - name: 构建 Windows 便携版
-        run: npm run dist:win
+        run: npm run dist:win -- --publish never
       - name: 绿色版 zip（内容在 zip 根目录）
         shell: pwsh
         run: Compress-Archive -Path 'dist\win-unpacked\*' -DestinationPath "dist\ShuJiang-$($env:GITHUB_REF_NAME.TrimStart('v'))-win-x64.zip" -CompressionLevel Optimal -Force
@@ -66,7 +66,7 @@ jobs:
         # CI 上 chrome-sandbox 不是 root 所有、模式非 4755，Electron 会直接 abort，加 --no-sandbox
         run: npx electron --version --no-sandbox
       - name: 构建 Linux 包
-        run: npm run dist:linux
+        run: npm run dist:linux -- --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: shujiang-linux
