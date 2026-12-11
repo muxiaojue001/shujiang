@@ -796,26 +796,11 @@ function normalizeGlassLevel(v) { return GLASS_LEVELS.includes(v) ? v : 'mid'; }
 
 function renderAppearance() {
   const theme = normalizeUiTheme(document.body.dataset.themeChoice || document.body.dataset.theme);
-  const level = normalizeGlassLevel(document.body.dataset.glass);
   $$('#uiThemeSeg button').forEach((b) => {
     const on = b.dataset.uiTheme === theme;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
-  $$('#glassLevelSeg button').forEach((b) => {
-    const on = b.dataset.glassLevel === level;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.disabled = theme !== 'soft';
-  });
-  const row = $('#glassLevelRow');
-  if (row) row.style.opacity = theme === 'soft' ? '' : '.55';
-  const hint = $('#glassLevelHint');
-  if (hint) {
-    hint.textContent = theme === 'soft'
-      ? '玻璃浓度只影响观感：清透更透、柔雾更奶白。正文始终是近实色稿纸，不会被背景干扰。'
-      : '玻璃浓度只在「柔光玻璃」主题下生效；低配机器或远程桌面建议用「浅色」。';
-  }
 }
 
 function setUiTheme(next, persist = true) {
@@ -828,13 +813,6 @@ function setUiTheme(next, persist = true) {
   if (persist) api.send('/api/config', { ui: { theme, themeChosen: true } }).catch(() => {});
 }
 
-function setGlassLevel(next, persist = true) {
-  const level = normalizeGlassLevel(next);
-  document.body.dataset.glass = level;
-  renderAppearance();
-  if (S.config) S.config.ui = { ...(S.config.ui || {}), glassLevel: level };
-  if (persist) api.send('/api/config', { ui: { glassLevel: level } }).catch(() => {});
-}
 
 function renderThemeIcon() {
   const theme = normalizeUiTheme(document.body.dataset.themeChoice || document.body.dataset.theme);
@@ -854,7 +832,6 @@ $('#themeBtn').addEventListener('click', () => {
   setUiTheme(UI_THEMES[(i + 1) % UI_THEMES.length]);
 });
 $$('#uiThemeSeg button').forEach((b) => b.addEventListener('click', () => setUiTheme(b.dataset.uiTheme)));
-$$('#glassLevelSeg button').forEach((b) => b.addEventListener('click', () => setGlassLevel(b.dataset.glassLevel)));
 
 /* ============================================================
  * 4. 书架
@@ -1836,9 +1813,6 @@ const chatKey = () => `${CHAT_KEY}.${S.novel?.id || 'global'}`;
 let chatHistory = [];
 let chatStreaming = false;
 
-function chatTabOpen() {
-  showAssistTab('chat');
-}
 
 function renderChatLog() {
   const log = document.querySelector('#chatLog');
@@ -5051,9 +5025,6 @@ const STAGE_LABEL = { draft: '草稿', revising: '修改中', done: '定稿' };
 const stageOf = (c) => (c && STAGE_LABEL[c.stage] ? c.stage : 'draft');
 
 /** 章纲对齐：哪一章动了但它绑的章纲人物/场景没全部出场？ */
-function findChapterForOutlineId(novel, outlineId) {
-  return (novel?.chapters || []).find((c) => c?.outlineId === outlineId) || null;
-}
 function buildOutlineDrift(novel) {
   const out = [];
   for (const ch of novel?.chapters || []) {
@@ -10472,32 +10443,6 @@ const CC_SOURCES = {
 const CC_AI_SOURCES = new Set(['poison', 'hook', 'sensitivity', 'review']);
 
 /* AI 扫描报告（毒点 / 断章 / 敏感）入列：AI 给 JSON，取 quote 定位落点；解析不了就整段进来一条 */
-function ccAiScanItems(raw, source, chapter) {
-  const parsed = parseJsonLoose(raw);
-  const list = (Array.isArray(parsed) ? parsed : parsed?.list || parsed?.items || [])
-    .filter((x) => x && typeof x === 'object')
-    .slice(0, 8);
-  if (!list.length) {
-    const text = String(raw || '').trim();
-    return [{
-      source, severity: 'hint', chapterNo: chapter?.no, chId: chapter?.id,
-      message: 'AI 扫描结果', detail: text.slice(0, 4000),
-    }];
-  }
-  return list.map((x) => {
-    const quote = String(x.quote || x.title || '').trim();
-    const content = String(chapter?.content || '');
-    const start = quote ? content.indexOf(quote) : -1;
-    return {
-      source, severity: 'hint', chapterNo: chapter?.no, chId: chapter?.id,
-      message: String(x.problem || x.title || x.point || x.issue || quote || '疑似弃书点').trim(),
-      quote,
-      detail: String(x.reason || x.detail || x.suggest || x.advice || '').trim(),
-      start: start >= 0 ? start : undefined,
-      end: start >= 0 ? start + Math.max(1, quote.length) : undefined,
-    };
-  });
-}
 
 /* 把要展示的扫描结果存成 ccItems；按 fingerprint / key / source+message+chId 去重：
    同一来源、同一指纹的结果只保留一条，重复执行时刷新内容，不堆积视觉重复项 */
@@ -13844,14 +13789,6 @@ function paintReaderScanError(err) {
     : `<p class="qs-error">检查失败：${esc(err?.message || String(err))}</p>`;
 }
 
-function readerRowsHtml(list, { riskLabel = true, suggest = true } = {}) {
-  return list.map((x) => `
-    <div class="reader-row ${READER_SEV[String(x.severity || 'medium').toLowerCase()] || 'sev-med'}">
-      <div class="reader-top"><b class="reader-risk">${esc(x.risk || '其他')}</b><span class="reader-reason">${esc(x.reason || '')}</span></div>
-      <div class="reader-quote">${esc(String(x.quote).slice(0, 90))}</div>
-      ${suggest && x.suggest ? `<div class="reader-suggest">建议：${esc(x.suggest)}</div>` : ''}
-    </div>`).join('');
-}
 
 
 const verdictClass = (v) => { const s = String(v || ''); return s.includes('注水') ? 'water' : s.includes('可删') ? 'cut' : 'good'; };
@@ -18055,7 +17992,6 @@ const RELEASE_PRESETS = [
 const releasePresetOf = (id) => RELEASE_PRESETS.find((p) => p.id === id) || RELEASE_PRESETS[0];
 const RELEASE_SENSITIVE = ['赌博', '博彩', '赌场', '色情', '嫖娼', '卖淫', '毒品', '海洛因', '冰毒', '大麻', '枪支', '军火', '邪教', '反动', '颠覆', '暴恐', '分尸', '强奸', '诱导自杀'];
 
-const releasePlanOf = (novel, chapterId) => (novel.meta?.releasePlan || []).find((x) => x?.chapterId === chapterId) || null;
 
 async function saveReleasePlan(novel, plan) {
   novel.meta = { ...(novel.meta || {}), releasePlan: plan };
