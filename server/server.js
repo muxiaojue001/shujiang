@@ -50,11 +50,24 @@ const MIME = {
 
 function sendJson(res, code, obj) {
   const body = JSON.stringify(obj);
-  res.writeHead(code, {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
     'Cache-Control': 'no-store',
-  });
+  };
+  /* 大响应（打开整本、整本回传等）走 gzip：300 万字作品的 JSON 约 9 MB，
+     静态资源早已压缩，API 却一直裸传，手机 PWA 打开大书时全耗在传输上。
+     只压 64 KB 以上的响应，小响应不值得这点 CPU；level 3 兼顾速度与体积。 */
+  if (body.length > 64 * 1024 && /\bgzip\b/.test(res.req?.headers['accept-encoding'] || '')) {
+    const gz = zlib.gzipSync(body, { level: 3 });
+    headers['Content-Encoding'] = 'gzip';
+    headers.Vary = 'Accept-Encoding';
+    headers['Content-Length'] = gz.length;
+    res.writeHead(code, headers);
+    res.end(gz);
+    return;
+  }
+  headers['Content-Length'] = Buffer.byteLength(body);
+  res.writeHead(code, headers);
   res.end(body);
 }
 
