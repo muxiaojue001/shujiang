@@ -15,80 +15,11 @@
   /* 书匠 · v1.0.11「东方典籍」视觉重写 —— 暖墨：衬线 + 赭金 + 朱砂 */
   @font-face { font-family: '思源宋体 VF'; src: local('Noto Serif SC'), local('Noto Serif SC VF'), local('NotoSerifSC-VF'); font-display: swap; }
   body[data-theme="dark"] {
-    --bg:              #15110d;
-    --surface-1:       #1d1812;
-    --surface-2:       #26201a;
-    --surface-3:       #332b23;
-    --surface-4:       #3f352b;
-    --border:          rgba(255, 220, 180, .09);
-    --border-2:        rgba(255, 220, 180, .17);
-    --text-1:          #f2e8da;
-    --text-2:          #c4b7a4;
-    --text-3:          #8f8373;
-    --text-4:          #6a5f51;
-    --accent:          #d9a25f;
-    --accent-hover:    #e4b574;
-    --accent-down:     #c18a4d;
-    --accent-btn-1:    #d8a35d;
-    --accent-btn-2:    #a66a3d;
-    --accent-btn-1-h:  #e2b572;
-    --accent-btn-2-h:  #b27c4e;
-    --accent-bg:       rgba(217, 162, 95, .12);
-    --accent-line:     rgba(217, 162, 95, .38);
-    --success:         #76c79a;
-    --success-bg:      rgba(118, 199, 154, .1);
-    --warning:         #e4b65a;
-    --warning-bg:      rgba(228, 182, 90, .1);
-    --danger:          #e06e5c;
-    --danger-bg:       rgba(224, 110, 92, .1);
-    --danger-solid:    #c84d3c;
-    --paper:           #1d1812;
     --font-display:    '思源宋体 VF', 'Noto Serif SC', Georgia, 'Songti SC', SimSun, serif;
     --font-write:      '思源宋体 VF', 'Noto Serif SC', Georgia, 'Songti SC', SimSun, serif;
-    --glow:            radial-gradient(ellipse 90% 65% at 50% -10%, rgba(217,162,95,.16), transparent 60%), radial-gradient(ellipse 45% 55% at 85% 110%, rgba(224,110,92,.08), transparent 65%);
-    --bg-blur:         rgba(21, 17, 13, .72);
-    --sh-1: 0 1px 2px rgba(0,0,0,.4), 0 0 0 1px rgba(255,220,180,.05) inset;
-    --sh-2: 0 6px 18px rgba(0,0,0,.48), 0 0 0 1px rgba(255,220,180,.06) inset;
-    --sh-3: 0 28px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,220,180,.07) inset;
-    --mask: rgba(12, 9, 6, .7);
   }
   /* 浅色：纯白亚克力 — 窗口透壁纸，正文区压白纱保证可读 */
-  body[data-theme="light"] {
-    --bg:              #ffffff;
-    --surface-1:       #ffffff;
-    --surface-2:       #ffffff;
-    --surface-3:       #f3f3f3;
-    --surface-4:       #e8e8e8;
-    --border:          rgba(15, 15, 15, .08);
-    --border-2:        rgba(15, 15, 15, .15);
-    --text-1:          #171512;
-    --text-2:          #3f3a34;
-    --text-3:          #5c574e;
-    --text-4:          #7d786d;
-    --accent:          #a86e34;
-    --accent-hover:    #96622c;
-    --accent-down:     #7a4f24;
-    --accent-btn-1:    #b5793c;
-    --accent-btn-2:    #8f5a2b;
-    --accent-btn-1-h:  #c4854a;
-    --accent-btn-2-h:  #9a6534;
-    --accent-bg:       rgba(168, 110, 52, .10);
-    --accent-line:     rgba(168, 110, 52, .35);
-    --success:         #1d7a43;
-    --success-bg:      rgba(29, 122, 67, .10);
-    --warning:         #8f5408;
-    --warning-bg:      rgba(143, 84, 8, .10);
-    --danger:          #a8332a;
-    --danger-bg:       rgba(168, 51, 42, .10);
-    --danger-solid:    #8f2a20;
-    --paper:           #ffffff;
-    --glow:            radial-gradient(ellipse 90% 65% at 50% -10%, rgba(15,15,15,.045), transparent 60%);
-    --bg-blur:         rgba(255, 255, 255, .78);
-    --sh-1: 0 1px 2px rgba(15, 15, 15, .08), 0 0 0 1px rgba(15,15,15,.04) inset;
-    --sh-2: 0 6px 18px rgba(15, 15, 15, .1), 0 0 0 1px rgba(15,15,15,.05) inset;
-    --sh-3: 0 28px 70px rgba(15, 15, 15, .14), 0 0 0 1px rgba(15,15,15,.06) inset;
-    --mask: rgba(15, 15, 15, .3);
-  }
+
   .page-head h1 { font-family: var(--font-display); letter-spacing: .02em; font-weight: 700; }
 
   .ch-title { font-family: var(--font-display) !important; letter-spacing: .03em !important; font-weight: 700 !important; font-size: 17px !important; caret-color: var(--accent) !important; }
@@ -605,7 +536,6 @@
   <symbol id="i-stamp" viewBox="0 0 24 24"><path d="M9 3h6v4.5a3 3 0 0 0 1.2 2.4A3.5 3.5 0 0 1 17.5 13h-11A3.5 3.5 0 0 1 7.8 9.9 3 3 0 0 0 9 7.5z"/><path d="M5 17h14v4H5z"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2a2 2 0 0 1 1.5.7l1 1.3h7.3A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
-  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.3 4.3 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 16.5v.5"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol>
